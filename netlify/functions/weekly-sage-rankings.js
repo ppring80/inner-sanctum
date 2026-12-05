@@ -449,6 +449,20 @@ function applyCentralAvailability(positions, inactive, availability, season, wee
       const verified = compatible(player) && availability.fresh === true && !clubDecision.gap;
       const description = reserve ? reserve.reason : injury && injury.description ? String(injury.description) : null;
 
+      // A fresh authoritative full-player list must contain the ranked ID.
+      // Preserve unresolved evidence separately; never infer an IR designation.
+      if (availability.fresh === true && availability.providerAvailability &&
+          Number(season) === new Date().getUTCFullYear() &&
+          Number(week) >= (require('./_current-nfl-week').resolveCurrentNFLWeek(new Date(), Number(season)) || Infinity) &&
+          !identified && !HARD_UNAVAILABLE.has(status)) {
+        const reason = "Ranked player ID absent from current authoritative availability evidence.";
+        inactiveRows.push({...row,status:"UNVERIFIED",availabilityVerified:false,
+          eligibleForWeeklyRanking:false,recommendation:"INELIGIBLE",
+          source:"player-data",reason,sageTake:reason});
+        applied.push({playerID:row.playerID||null,name:row.name,position,status:"UNVERIFIED"});
+        return;
+      }
+
       if (!status) {
         kept.push(player ? {...row,availabilityVerified:verified} : {...row,status:"UNVERIFIED",availabilityVerified:false,injuryStatus:"UNVERIFIED",availabilitySource:"player-data",injuryDescription:"Player absent from the current roster/injury cache; availability is not verified."});
         return;
