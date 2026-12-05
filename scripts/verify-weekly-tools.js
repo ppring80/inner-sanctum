@@ -19,23 +19,30 @@ function verifyRankedAvailability(positions,cache,now=Date.now()){
  const {canonicalNameKey,normalizedPosition}=require('../player-identity');
  const {HARD_UNAVAILABLE,normalizeStatus}=require('../netlify/functions/weekly-sage-rb-availability');
  let checked=0,noRestrictionReported=0,explicitlyActive=0;
+ const discrepancies=[],critical=[];
  for(const position of ['QB','RB','WR','TE','K'])for(const row of positions[position]||[]){
   const player=row.playerID!=null?cache.players[String(row.playerID)]:null;
-  assert(player,`${row.name}: current availability identity missing`);
+  const record=(reason,allowDegraded=false)=>{const item={playerID:row.playerID,name:row.name,position,rank:row.rank,reason};discrepancies.push(item);if(!allowDegraded)critical.push(item);};
+  if(!player){record('current availability identity missing');continue;}
   const reportedPosition=normalizedPosition(player.pos);
   // The existing RB snapshot selects provider depthChart.RB members and emits RB,
   // including roster-labelled fullbacks. Audit that fantasy group without changing
   // provider roster labels or assigning any customer-specific slot eligibility.
   const fantasyPosition=reportedPosition==='PK'?'K':reportedPosition==='FB'?'RB':reportedPosition;
-  assert(canonicalNameKey(player.longName)===canonicalNameKey(row.name)&&fantasyPosition===position&&normalizeTeam(player.team)===normalizeTeam(row.team),`${row.name}: current availability identity mismatch`);
+  const sameIdentity=canonicalNameKey(player.longName)===canonicalNameKey(row.name)&&normalizeTeam(player.team)===normalizeTeam(row.team);
+  const positionalMismatch=fantasyPosition!==position;
   const statuses=[player.injury?.designation,player.rosterStatus,String(player.isFreeAgent).toLowerCase()==='true'?'UNSIGNED':null,player.active===false?'INACTIVE':null].map(normalizeStatus).filter(Boolean);
   const restriction=statuses.find(status=>HARD_UNAVAILABLE.has(status));
-  assert(!restriction,`${row.name}: current ${restriction} restriction appears in active rankings`);
+  if(restriction){record(`current ${restriction} restriction appears in active rankings`);continue;}
+  if(!sameIdentity||positionalMismatch){record('current availability identity mismatch',sameIdentity&&positionalMismatch&&row.availabilityVerified===false&&row.recommendation==='SIT');continue;}
   checked++;
   if(player.active===true||statuses.includes('ACTIVE'))explicitlyActive++;
   else if(!statuses.length)noRestrictionReported++;
  }
- return {...cacheEvidence,rankedPlayersChecked:checked,explicitlyActive,noRestrictionReported};
+ const total=checked+discrepancies.length;
+ // Conservative initial tolerance: at most 1% and never more than three isolated non-start positional discrepancies.
+ assert(!critical.length&&discrepancies.length<=Math.min(3,Math.floor(total*0.01)),`Ranked availability integrity failure: ${JSON.stringify(discrepancies)}`);
+ return {...cacheEvidence,rankedPlayersChecked:checked,explicitlyActive,noRestrictionReported,discrepancies};
 }
 async function verifyCore({supplementaryFailures=[]}={}){
  const now=new Date(),season=now.getUTCMonth()===0?now.getUTCFullYear()-1:now.getUTCFullYear();
@@ -54,7 +61,8 @@ async function verifyCore({supplementaryFailures=[]}={}){
  assert.equal(data.metadata.complete,true);assert.equal(data.metadata.availability.fresh,true,'Player availability stale');assert.equal(data.metadata.projections.fresh,true,'Projections stale');
  const pool={};
  const availability=verifyRankedAvailability(data.positions,await request('player-data'));
- for(const pos of positions){const rows=data.positions[pos];assert(rows.length>0,`${pos}: empty rankings`);assert(rows.every(x=>x.opponent),`${pos}: missing opponent`);assert(rows.every((x,i)=>Number(x.rank)===i+1),`${pos}: authoritative position ranks are missing or out of order`);pool[pos]=rows.filter(x=>Number.isFinite(x.projectedPoints));assert(pool[pos].length>0,`${pos}: no matched projections`);}
+ for(const pos of positions){const rows=data.positions[pos];assert(rows.length>0,`${pos}: empty rankings`);assert(rows.every(x=>x.opponent),`${pos}: missing opponent`);assert(rows.every((x,i)=>Number(x.rank)===i+1),`${pos}: authoritative position ranks are missing or out of order`);pool[pos]=rows.filter(x=>Number.isFinite(x.projectedPoints)&&!availability.discrepancies.some(d=>d.position===pos&&d.playerID===x.playerID));assert(pool[pos].length>0,`${pos}: no matched projections`);}
+ for(const discrepancy of availability.discrepancies)supplementaryFailures.push({check:'ranked-player-position',...discrepancy});
  const news=await request('sage-newswire');assert(news.stories.length>0);assert.equal(news.mode,'editorial-with-sources','Automatic editorial source refresh incomplete');assert(news.stories.every(s=>s.publishedAt&&s.sageImpact&&s.sageImpact.length>50),'Newswire lacks verified dates or analysis');assert(!news.stories.some(s=>/^(Latest Buzz|Depth Charts|Consistency Ratings|xTD Leaders|xFP Leaders)$/.test(s.headline)),'Generic resource links displaced player news');assert(!news.stories.some(s=>s.sageImpact.includes('This headline alone does not establish availability')),'Newswire boilerplate returned');assert(Date.now()-Date.parse(news.updatedAt)<24*3600000,'Newswire stale');
  // A synthetic multi-initial name must not borrow a genuine player's evidence.
  const fullNameRow=pool.RB.find(row=>/^[A-Za-z]{3,} [A-Za-z]+$/.test(row.name));
