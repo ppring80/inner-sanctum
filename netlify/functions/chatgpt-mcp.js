@@ -953,6 +953,12 @@ function flattenRankings(rankings) {
 
             injuryStatus: entry.injuryStatus || null,
             availabilityVerified: entry.availabilityVerified,
+            displayInsight: entry.displaySageTake || (require('./sage-take').needsWeeklyDisplayCleanup(entry)
+              ? require('./sage-take').buildWeeklyRankingExplanation(entry, {
+                  season: rankings.season || entry.projection?.season,
+                  week: rankings.targetWeek || rankings.week || entry.projection?.week,
+                  scoring: rankings.scoring || entry.projection?.scoring
+                }) : null),
             sageTake:
               [weeklyAvailabilityNote(entry), cleanString(entry.sageTake)]
                 .filter(Boolean).join(" ") || null
@@ -1184,8 +1190,7 @@ function buildProfileModel(
                 : null,
 
             confidence:
-              row.sageConfidenceLabel ||
-              null,
+              require('./sage-take').weeklyDisplayConfidence(row),
 
             reasons:
               injuryCondition ? [injuryCondition] : []
@@ -1226,7 +1231,7 @@ function buildProfileModel(
       null,
 
     insight:
-      row.sageTake ||
+      row.displayInsight || row.sageTake ||
       null,
 
     context: {
@@ -1285,7 +1290,7 @@ function profileToText(profile) {
       profile.verdict.action
     ) {
       verdictBits.push(
-        profile.verdict.action
+        profile.verdict.action + (profile.verdict.confidence === 'Availability uncertain' ? ' · CONDITIONAL' : '')
       );
     }
 
@@ -1293,7 +1298,7 @@ function profileToText(profile) {
       profile.verdict.confidence
     ) {
       verdictBits.push(
-        `${profile.verdict.confidence} confidence`
+        profile.verdict.confidence === 'Availability uncertain' ? profile.verdict.confidence : `${profile.verdict.confidence} confidence`
       );
     }
 
@@ -1890,7 +1895,7 @@ function comparisonToText({
         row.recommendation
       ) {
         pieces.push(
-          row.recommendation.toUpperCase()
+          row.recommendation.toUpperCase() + (item.profile?.verdict?.confidence === 'Availability uncertain' ? ' · CONDITIONAL' : '')
         );
       }
 
@@ -1898,7 +1903,7 @@ function comparisonToText({
         row.sageConfidenceLabel
       ) {
         pieces.push(
-          `${row.sageConfidenceLabel} confidence`
+          item.profile?.verdict?.confidence === 'Availability uncertain' ? 'Availability uncertain' : `${row.sageConfidenceLabel} confidence`
         );
       }
 
@@ -1927,10 +1932,10 @@ function comparisonToText({
       );
 
       if (
-        row.sageTake
+        item.profile?.insight || row.sageTake
       ) {
         lines.push(
-          `${row.name} — Inner Sanctum Insight: ${row.sageTake}`
+          `${row.name} — Inner Sanctum Insight: ${item.profile?.insight || row.sageTake}`
         );
       }
     }
@@ -2222,8 +2227,7 @@ function mapWeeklyRankingRow(row) {
         : null,
 
     sageConfidenceLabel:
-      row.sageConfidenceLabel ||
-      null,
+      require('./sage-take').weeklyDisplayConfidence(row),
 
     matchup:
       row.matchup ||
@@ -2286,7 +2290,7 @@ function weeklyRankingsToText({
         player.recommendation
       ) {
         pieces.push(
-          player.recommendation
+          player.recommendation + (player.sageConfidenceLabel === 'Availability uncertain' ? ' · CONDITIONAL' : '')
         );
       }
 
@@ -2294,7 +2298,7 @@ function weeklyRankingsToText({
         player.sageConfidenceLabel
       ) {
         pieces.push(
-          `${player.sageConfidenceLabel} confidence`
+          player.sageConfidenceLabel === 'Availability uncertain' ? player.sageConfidenceLabel : `${player.sageConfidenceLabel} confidence`
         );
       }
 

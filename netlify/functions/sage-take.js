@@ -294,6 +294,20 @@ function weeklyInjuryCondition(row) {
 
 exports.weeklyInjuryCondition = safe(weeklyInjuryCondition);
 
+// Display only: analytical confidence remains in the original SAGE fields.
+function weeklyDisplayConfidence(row) {
+  const action = String(row.recommendation || row.call || '').toUpperCase();
+  return ['START','FLEX'].includes(action) && weeklyInjuryCondition(row)
+    ? 'Availability uncertain' : row.sage?.confidenceLabel ?? row.sageConfidenceLabel ?? null;
+}
+exports.weeklyDisplayConfidence = safe(weeklyDisplayConfidence);
+function needsWeeklyDisplayCleanup(row) {
+  return Boolean(weeklyInjuryCondition(row) || row.roleContext?.event?.explicitRole === 'UNRESOLVED' ||
+    row.roleContext?.events?.some(event => event?.explicitRole === 'UNRESOLVED') ||
+    /Unresolved role report:|The absence alone does not establish increased work; the share is not verified\./.test(String(row.sageTake || '')));
+}
+exports.needsWeeklyDisplayCleanup = needsWeeklyDisplayCleanup;
+
 // Weekly Rankings display only. Call after ranking/selection, never on the
 // source rows supplied to the lineup authority or Rookie evidence packets.
 function buildWeeklyRankingExplanation(row, { season, week, scoring, now = new Date() } = {}) {
@@ -301,6 +315,7 @@ function buildWeeklyRankingExplanation(row, { season, week, scoring, now = new D
   const events = [context?.event, ...(context?.events || [])].filter(Boolean);
   const roleNotes = [...new Set(events.filter(event =>
     ['ROLE_GAIN', 'ROLE_LOSS', 'ROLE_REASSESSMENT'].includes(event.kind) &&
+    event.explicitRole !== 'UNRESOLVED' && !String(event.statement || '').startsWith('Unresolved role report:') &&
     require('./_super-sage-role-establishment').qualifyEvent(event, {
       name: row.name, position: row.position, team: row.team, season, week,
       cutoff: new Date(now).toISOString()
@@ -310,6 +325,13 @@ function buildWeeklyRankingExplanation(row, { season, week, scoring, now = new D
   let existing = String(row.sageTake || '');
   for (const note of [context?.note, ...(context?.priorContexts || []).map(prior => prior.note)].filter(Boolean))
     existing = existing.split(note).join('').trim();
+  for (const event of events.filter(event => event.explicitRole === 'UNRESOLVED' || String(event.statement || '').startsWith('Unresolved role report:'))) {
+    if (event.statement) existing = existing.split(event.statement).join('').trim();
+  }
+  // Known unsupported legacy boilerplate only. Do not discard verified role statements.
+  existing = existing.replace(/Backfield role change: [\s\S]*?The absence alone does not establish increased work; the share is not verified\./g, '')
+    .replace(/Do not use the old rank alone to recommend dropping this player\./g, '').trim();
+  if (weeklyInjuryCondition(row)) existing = existing.replace(/\bSolid start\./g, '').trim();
   const projection = row.projection;
   const format = { half: 'half-PPR', ppr: 'PPR', standard: 'standard' }[scoring];
   const projectionOrdered = ['complete', 'partial'].includes(row.projectionOrderMode) && row.projectionRankStatus === 'projected';
@@ -334,7 +356,7 @@ function buildWeeklyRankingExplanation(row, { season, week, scoring, now = new D
         usage?.gamesSampled >= 3 && typeof usage.avgLast3 === 'number' && Number.isFinite(usage.avgLast3) && usage.avgLast3 >= 0)
       parts.push(`Recent usage: ${usage.avgLast3.toFixed(1)} carries plus targets per game over the last three games.`);
   } else if (existing) parts.push(existing);
-  parts.push(...roleNotes);
+  parts.push(...roleNotes.filter(note => !parts.some(part => part.includes(note))));
   const status = String(row.injuryStatus || '').trim().toUpperCase();
   const label = { Q: 'Questionable', QUESTIONABLE: 'Questionable', D: 'Doubtful', DOUBTFUL: 'Doubtful' }[status];
   const condition = weeklyInjuryCondition(row);

@@ -55,9 +55,10 @@ for (const player of flattened) {
   const model = sandbox.mapWeeklyRowToProfileModel(player);
   assert.equal(model.identity.playerID, player.playerID);
   assert.equal(model.identity.name, player.name);
-  assert.equal(model.verdict.confidence, player.sageConfidenceLabel);
+  assert.equal(model.verdict.confidence, player.injury === 'questionable' ? 'Availability uncertain' : player.sageConfidenceLabel);
   sandbox.weeklyEscapeHtml(sandbox.weeklyDisplayExplanation(player));
 }
+assert.equal(sandbox.weeklyDisplayExplanation({...row,displaySageTake:'Verified clean explanation.'}), 'Verified clean explanation.');
 assert.equal(JSON.stringify(flattened), originalFlattened);
 assert.equal(JSON.stringify(evidence), originalEvidence);
 assert.equal(JSON.stringify(decision()), originalDecision, 'Decision IDs, Rookie lookup identity, starters and confidence unchanged');

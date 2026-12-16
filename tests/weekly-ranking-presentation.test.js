@@ -29,6 +29,15 @@ async function main() {
   assert.match(text, /Difficult matchup against WSH/); assert.match(text, /Strong production/); assert.match(text, /Questionable/);
   assert(!/dropp|backfield role change|share is not verified|driving the ranking|Solid start|Synthetic long/i.test(text));
   assert.equal(JSON.stringify(barkley), before);
+  const unresolved = { ...event, player: barkley.name, kind:'ROLE_REASSESSMENT', explicitRole:'UNRESOLVED', statement:'Unresolved role report: unrelated roster names and raw depth chart.' };
+  const concern = {statement:'Verified fixture: ankle injury, game status not yet established.'};
+  const noisy = {...barkley, availabilityVerified:false, availabilityConcern:concern, roleContext:{event:unresolved,note,priorContexts:[{note}]},sageTake:concern.statement+' '+note+' '+note+' '+unresolved.statement+' Solid start.'};
+  for (const fixture of [noisy,{...noisy,projectionRankStatus:'unprojected'}]) {
+    const cleaned=buildWeeklyRankingExplanation(fixture,request);
+    assert(!/unresolved role report|raw depth chart|backfield role|dropping|Solid start/i.test(cleaned), cleaned);
+    assert.equal(cleaned.split(concern.statement).length,2);
+    assert.match(cleaned,/conditional/);
+  }
   const stale = buildWeeklyRankingExplanation({ ...barkley, projection: { ...barkley.projection, fresh: false } }, request);
   assert.match(stale, /Fresh projection evidence is unavailable/); assert(!stale.includes('driving the ranking'));
   assert(!/backfield|dropp|reassessment/i.test(buildWeeklyRankingExplanation(other, request)));
@@ -62,7 +71,9 @@ async function main() {
     const displayed = response.structuredContent.rankings;
     assert.equal(displayed[0].sageTake, buildWeeklyRankingExplanation(barkley, { ...request, now: new Date() }));
     assert.equal(displayed[0].rank, 15); assert.equal(displayed[0].recommendation, 'START');
-    assert.equal(displayed[0].sageConfidence, .765); assert.equal(displayed[0].sageConfidenceLabel, 'Moderate');
+    assert.equal(displayed[0].sageConfidence, .765); assert.equal(displayed[0].sageConfidenceLabel, 'Availability uncertain');
+    assert.equal(displayed[1].sageConfidenceLabel, 'Moderate');
+    assert.equal(barkley.sage.confidenceLabel, 'Moderate');
     assert(!response.content[0].text.includes('dropping'));
     assert.equal(displayed[1].player, other.name); assert.equal(displayed[1].rank, 16);
     assert.equal(JSON.stringify(rankings), original, 'Source rows, role notes and evidence remain byte-identical');

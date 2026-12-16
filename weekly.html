@@ -1478,6 +1478,7 @@ function flattenRankings(rankings) {
         team: entry.team || '—',
         opp: entry.opponent || '—',
         availabilityVerified: entry.availabilityVerified,
+        displaySageTake: entry.displaySageTake || null,
         injury: entry.injuryStatus
           ? String(entry.injuryStatus).toLowerCase()
           : null,
@@ -2007,7 +2008,14 @@ function weeklyInjuryCondition(row) {
   return null;
 }
 
+function weeklyDisplayConfidence(row, call) {
+  var action = String(call || row.call || row.recommendation || '').toUpperCase();
+  return ['START','FLEX'].includes(action) && weeklyInjuryCondition(row)
+    ? 'Availability uncertain' : row.sageConfidenceLabel || null;
+}
+
 function weeklyDisplayExplanation(row) {
+  if (row && row.displaySageTake) return row.displaySageTake;
   var condition = weeklyInjuryCondition(row);
   var raw = String(row && row.sageTake || '').trim();
   if (!raw) return condition;
@@ -2087,7 +2095,7 @@ function mapWeeklyRowToProfileModel(row, effectiveCall) {
       ? {
           label: row.sageLabel || null,
           action: call ? String(call).toUpperCase() + ((call === 'start' || call === 'flex') && weeklyInjuryCondition(row) ? ' · CONDITIONAL' : '') : null,
-          confidence: row.sageConfidenceLabel || null,
+          confidence: weeklyDisplayConfidence(row, call),
           // No genuine, non-redundant, non-numeric structured reason
           // text exists in the actual backend response for any
           // position -- see buildWeeklyRisks()'s comment above for
@@ -2450,8 +2458,8 @@ function renderTable() {
                           ? (
                               p.sageLabel +
                               (
-                                p.sageConfidenceLabel
-                                  ? ' · ' + p.sageConfidenceLabel + ' confidence'
+                                weeklyDisplayConfidence(p)
+                                  ? ' · ' + weeklyDisplayConfidence(p) + (weeklyDisplayConfidence(p) === 'Availability uncertain' ? '' : ' confidence')
                                   : (
                                       p.sageConfidence != null
                                         ? ' · ' + p.sageConfidence + ' confidence'

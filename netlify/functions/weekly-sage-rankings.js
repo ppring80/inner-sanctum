@@ -788,6 +788,14 @@ exports.handler = async function (event) {
     });
   }
 
+  // Separate presentation from the original evidence used by rankings and Rookie.
+  const display = require('./sage-take');
+  for (const row of Object.values(positions).flat()) {
+    if (display.needsWeeklyDisplayCleanup(row)) {
+      row.displaySageTake = display.buildWeeklyRankingExplanation(row, {season, week:targetWeek, scoring});
+    }
+  }
+
   return jsonResponse(200, {
     evidenceType: "weekly-sage-rankings",
     schemaVersion: 1,
