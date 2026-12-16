@@ -627,7 +627,6 @@ exports.handler = async function (event) {
         metadata: {
           ...data.metadata,
           projections: projectionCoverage,
-      ...(editorialRanking ? { editorialRanking } : {}),
           route: "week1-adp-baseline",
           defenseIdentity: "canonical-nfl-team-code"
         }
@@ -815,6 +814,7 @@ exports.handler = async function (event) {
 
     metadata: {
       projections: projectionCoverage,
+      ...(editorialRanking ? { editorialRanking } : {}),
       roleIngestion:{available:roleHistory?.version===roleReader.VERSION,checkedAt:roleHistory?.checkedAt||null,events:roleStories.length,coverage:roleHistory?.collection?.coverage||'NOT_YET_OBSERVED',collection:roleHistory?.collection||null,dedicatedCollection:roleHistory?.dedicatedCollection?{...roleHistory.dedicatedCollection,progress:undefined}:null,unresolvedReports:roleHistory?.unresolved?.length||0},
       complete: successCount === POSITIONS.length,
       positionsRequested: POSITIONS,
