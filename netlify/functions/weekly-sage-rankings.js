@@ -448,7 +448,7 @@ function applyCentralAvailability(positions, inactive, availability, season, wee
         (player?.active === false ? "INACTIVE" : reported[0]);
       const concern = require('./_reported-availability-concern').reportedAvailabilityConcern({...row,position},availability.newswireStories,season,week,now);
       const verified = compatible(player) && availability.fresh === true && !clubDecision.gap && !concern;
-      const concernFields = concern ? {availabilityConcern:concern} : {};
+      const concernFields = concern ? {availabilityConcern:concern,injuryDescription:concern.statement} : {};
       const description = reserve ? reserve.reason : injury && injury.description ? String(injury.description) : null;
 
       if (!status) {
@@ -462,7 +462,7 @@ function applyCentralAvailability(positions, inactive, availability, season, wee
           injuryStatus: status,
           ...concernFields,
           availabilityVerified: verified,
-          injuryDescription: description,
+          injuryDescription: [description, concern?.statement].filter(Boolean).join(' ') || null,
           availabilitySource: "player-data"
         });
         return;
