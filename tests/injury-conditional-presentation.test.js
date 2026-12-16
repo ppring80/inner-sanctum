@@ -55,15 +55,20 @@ assert(!browser.weeklyEscapeHtml('<script>conditional</script>').includes('<scri
   const displayed=ranked.structuredContent.rankings;
   assert.match(ranked.structuredContent.superSageResponse.evidenceRule,/Never present a conditional START as unconditional/);
   assert.match(displayed[0].sageTake,/conditional/);assert.equal(displayed[0].rank,1);assert.equal(displayed[0].recommendation,'START');assert.equal(displayed[0].sageConfidence,.9);
+  assert.equal(displayed[0].sageConfidenceLabel,'Availability uncertain');
+  assert.equal(displayed[1].sageConfidenceLabel,'High');
   assert(!displayed[1].sageTake.includes('conditional'),'Healthy controls stay unconditional');
   const profile=await call('get_player_profile',{...args,player:q.name});
   assert.match(profile.structuredContent.superSageResponse.evidenceRule,/initial recommendation/);
+  assert.equal(profile.structuredContent.profile.verdict.confidence,'Availability uncertain');
+  assert(!profile.content[0].text.includes('Availability uncertain confidence'));
   assert(profile.structuredContent.profile.verdict.reasons.some(r=>r.includes('conditional')));
   for(const players of [[q.name,healthy.name],[healthy.name,q.name]]){
    const comparison=await call('compare_players',{...args,players,externalAnalysisRequested:false});
    assert.match(comparison.structuredContent.superSageResponse.evidenceRule,/initial recommendation/);
    assert.equal(comparison.structuredContent.comparison.preferredPlayer,q.name);
    assert.match(comparison.structuredContent.comparison.explanation,/conditional/);
+   assert.match(comparison.content[0].text,/Availability uncertain/);
   }
   assert.equal(JSON.stringify(rankings),raw,'Raw evidence and Rookie packet inputs remain byte-identical');
   assert.equal(JSON.stringify(decision()),before,'Decision ID, selection, confidence and record unchanged');
