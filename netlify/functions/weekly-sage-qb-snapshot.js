@@ -1198,6 +1198,20 @@ function buildQBRecord({
   };
 }
 
+// Retain the production record exactly. The separately cached candidate uses
+// the same aggregators and actual selected sample size; identity and historical
+// appearance information stay with the complete original record.
+function buildWorkloadShadow(player, priorGames, targetWeek) {
+  const {selectWorkloadSample} = require("./_qb-workload-sample");
+  const sample = selectWorkloadSample(priorGames, targetWeek);
+  const {games, ...evidence} = sample;
+  const candidate = sample.qualified ? buildQBRecord({player, priorGames:games}) : null;
+  const reason = candidate ? eligibilityReason(candidate, effectiveMinimumGames(targetWeek)) : sample.reason;
+  return {...evidence, qualified: Boolean(candidate && !reason), reason: reason || sample.reason,
+    candidate: candidate ? {gamesUsed:candidate.gamesUsed, weeksIncluded:candidate.weeksIncluded,
+      role:candidate.role, production:candidate.production} : null};
+}
+
 function effectiveMinimumGames(targetWeek) {
   return Math.min(
     MINIMUM_GAMES,
@@ -1478,6 +1492,13 @@ async function buildQbSnapshot({
               player,
               priorGames
             });
+          // A diagnostic candidate must never interrupt the production snapshot.
+          try {
+            record.workloadShadow = buildWorkloadShadow(player, priorGames, targetWeek);
+          } catch (error) {
+            record.workloadShadow = {version:"qb-primary-workload-shadow-v1",qualified:false,reason:"shadow_computation_failed",candidate:null};
+            console.warn("QB_WORKLOAD_SHADOW_FAILED", String(player.playerID), error.message);
+          }
 
           return {
             ok: true,
@@ -1754,3 +1775,5 @@ exports.effectiveMinimumGames =
 
 exports.eligibilityReason =
   eligibilityReason;
+
+exports.buildWorkloadShadow = buildWorkloadShadow;

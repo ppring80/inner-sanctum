@@ -1,0 +1,22 @@
+name: Weekly SAGE Ranking Review
+on:
+  schedule:
+    # Wednesday: pre-Thursday release review. Friday and Saturday: injury updates.
+    - cron: '0 17 * 1,9-12 3,5,6'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: weekly-ranking-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Compare current rankings against SAGE score and availability
+        run: node scripts/run-live-ranking-validation.js
