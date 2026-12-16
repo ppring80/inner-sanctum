@@ -338,6 +338,7 @@ function buildWeeklyRankingExplanation(row, { season, week, scoring, now = new D
   const status = String(row.injuryStatus || '').trim().toUpperCase();
   const label = { Q: 'Questionable', QUESTIONABLE: 'Questionable', D: 'Doubtful', DOUBTFUL: 'Doubtful' }[status];
   const condition = weeklyInjuryCondition(row);
+  if (row.availabilityConcern?.statement && !parts.some(part => part.includes(row.availabilityConcern.statement))) parts.unshift(row.availabilityConcern.statement);
   if (condition) parts.unshift(condition);
   if (label && row.availabilityVerified === false) parts.push(`${label}; confirm game status before kickoff.`);
   return [...new Set(parts.filter(Boolean))].join(' ') || null;
