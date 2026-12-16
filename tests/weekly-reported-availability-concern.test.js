@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {reportedAvailabilityConcern}=require('../netlify/functions/_reported-availability-concern');
+const {applyCentralAvailability}=require('../netlify/functions/weekly-sage-rankings');
+const {weeklyInjuryCondition}=require('../netlify/functions/sage-take');
+const now=new Date('2026-12-16T16:00:00Z');
+const row={playerID:'fixture',name:'Fixture Back',position:'RB',team:'TB',rank:4,recommendation:'START',projectedPoints:18};
+const report={editorial:true,player:row.name,position:'RB',team:'TB',season:2026,week:15,sourceLabel:'Verified fixture',sourceUrl:'https://example.com/report',publishedAt:'2026-12-16T13:52:00Z',verifiedAt:'2026-12-16T14:00:00Z',expiresAt:'2026-12-22T06:00:00Z',availabilityReport:{state:'AT_RISK',statement:'Reported injury. Game status pending.'}};
+const concern=(stories,week=15,date=now)=>reportedAvailabilityConcern(row,stories,2026,week,date);
+assert.equal(concern([report]).state,'AT_RISK');
+for(const patch of [{editorial:false},{team:'NO'},{position:'WR'},{player:'Other Back'},{week:14},{verifiedAt:'2026-12-17T00:00:00Z'},{expiresAt:'2026-12-16T15:00:00Z'},{availabilityReport:undefined}])assert.equal(concern([{...report,...patch}]),null);
+assert.equal(concern([report],14),null);
+assert.equal(concern([report],15,new Date('2026-12-22T06:00:00Z')),null);
+assert.equal(concern([report,{...report,publishedAt:'2026-12-16T14:10:00Z',verifiedAt:'2026-12-16T14:20:00Z',availabilityReport:{state:'CLEARED',statement:'Explicitly cleared to play.'}}]),null);
+function apply(designation,newswireStories){
+ const positions={RB:[{...row}]},inactive={RB:[]};
+ const player={pos:'RB',team:'TB',longName:row.name,injury:designation?{designation}:{}};
+ applyCentralAvailability(positions,inactive,{players:{fixture:player},byName:new Map(),fresh:true,providerAvailability:true,newswireStories},2026,15,now);
+ return {positions,inactive};
+}
+const flagged=apply(null,[report]).positions.RB[0];
+assert.equal(flagged.availabilityVerified,false);
+assert.equal(flagged.availabilityConcern.state,'AT_RISK');
+assert.equal(flagged.injuryStatus,undefined,'No fabricated official status');
+assert.equal(flagged.rank,4);assert.equal(flagged.projectedPoints,18);
+assert.match(weeklyInjuryCondition(flagged),/conditional/i);
+assert.equal(apply(null,[]).positions.RB[0].availabilityVerified,true);
+assert.equal(apply('Q',[report]).positions.RB[0].injuryStatus,'Q');
+assert.equal(apply('OUT',[report]).positions.RB.length,0);
+assert.equal(apply('OUT',[report]).inactive.RB[0].status,'OUT');
+console.log('PASS: current verified availability risk, no invented designation, rank unchanged, hard OUT precedence, clear and expiry.');
