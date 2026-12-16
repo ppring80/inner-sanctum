@@ -407,7 +407,7 @@ function reconcileCurrentPlayerTeams(positions, availability) {
   }
 }
 
-function applyCentralAvailability(positions, inactive, availability, season, week) {
+function applyCentralAvailability(positions, inactive, availability, season, week, now = new Date()) {
   const applied = [];
   availability = availability || {players:{},byName:new Map(),available:false};
 
@@ -446,11 +446,13 @@ function applyCentralAvailability(positions, inactive, availability, season, wee
         .map(normalizeAvailabilityStatus).filter(Boolean).filter(status=>transaction?.status!=='ACTIVE'||!['IR','INJURED RESERVE','RESERVE/INJURED','PUP','RESERVE/PUP','NFI','RESERVE/NFI'].includes(status));
       const status = reserve ? reserve.status : reported.find(value => HARD_UNAVAILABLE.has(value)) ||
         (player?.active === false ? "INACTIVE" : reported[0]);
-      const verified = compatible(player) && availability.fresh === true && !clubDecision.gap;
+      const concern = require('./_reported-availability-concern').reportedAvailabilityConcern({...row,position},availability.newswireStories,season,week,now);
+      const verified = compatible(player) && availability.fresh === true && !clubDecision.gap && !concern;
+      const concernFields = concern ? {availabilityConcern:concern,injuryDescription:concern.statement} : {};
       const description = reserve ? reserve.reason : injury && injury.description ? String(injury.description) : null;
 
       if (!status) {
-        kept.push(player ? {...row,availabilityVerified:verified} : {...row,status:"UNVERIFIED",availabilityVerified:false,injuryStatus:"UNVERIFIED",availabilitySource:"player-data",injuryDescription:"Player absent from the current roster/injury cache; availability is not verified."});
+        kept.push(player ? {...row,...concernFields,availabilityVerified:verified} : {...row,status:"UNVERIFIED",availabilityVerified:false,injuryStatus:"UNVERIFIED",availabilitySource:"player-data",injuryDescription:"Player absent from the current roster/injury cache; availability is not verified."});
         return;
       }
 
@@ -458,8 +460,9 @@ function applyCentralAvailability(positions, inactive, availability, season, wee
         kept.push({
           ...row,
           injuryStatus: status,
+          ...concernFields,
           availabilityVerified: verified,
-          injuryDescription: description,
+          injuryDescription: [description, concern?.statement].filter(Boolean).join(' ') || null,
           availabilitySource: "player-data"
         });
         return;
@@ -724,6 +727,12 @@ exports.handler = async function (event) {
   const roleHistory=await roleReader.readRoleHistory(getStore,season);
   const roleStories=roleReader.mergeRoleStories(roleReader.roleHistoryStories(roleHistory,season,targetWeek),require('./_newswire-editorial').editorialRoleStories(season,targetWeek));
   require('./_reported-role-evidence').applyReportedRoleEvents(positions,[...roleStories,...centralAvailability.newswireStories],season,targetWeek);
+
+  // Surface the same verified risk on every ranking consumer without modifying
+  // numerical rank, projections, or the official injury designation.
+  for(const row of Object.values(positions).flat()) {
+    if(row.availabilityConcern) row.sageTake=[row.availabilityConcern.statement,row.sageTake].filter(Boolean).join(' ');
+  }
 
   // Columbia state-change propagation: a verified unavailable QB changes the
   // offensive environment for same-team WR/TE/RB. This schedules/reports
