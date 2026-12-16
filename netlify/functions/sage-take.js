@@ -302,7 +302,7 @@ function weeklyDisplayConfidence(row) {
 }
 exports.weeklyDisplayConfidence = safe(weeklyDisplayConfidence);
 function needsWeeklyDisplayCleanup(row) {
-  return Boolean(weeklyInjuryCondition(row) || row.roleContext?.event?.explicitRole === 'UNRESOLVED' ||
+  return Boolean(row.editorialRanking || weeklyInjuryCondition(row) || row.roleContext?.event?.explicitRole === 'UNRESOLVED' ||
     row.roleContext?.events?.some(event => event?.explicitRole === 'UNRESOLVED') ||
     /Unresolved role report:|The absence alone does not establish increased work; the share is not verified\./.test(String(row.sageTake || '')));
 }
@@ -356,6 +356,7 @@ function buildWeeklyRankingExplanation(row, { season, week, scoring, now = new D
         usage?.gamesSampled >= 3 && typeof usage.avgLast3 === 'number' && Number.isFinite(usage.avgLast3) && usage.avgLast3 >= 0)
       parts.push(`Recent usage: ${usage.avgLast3.toFixed(1)} carries plus targets per game over the last three games.`);
   } else if (existing) parts.push(existing);
+  if (row.editorialRanking) parts.push("Week 15 editorial review: " + row.editorialRanking.reason + " Provider projection unchanged.");
   parts.push(...roleNotes.filter(note => !parts.some(part => part.includes(note))));
   const status = String(row.injuryStatus || '').trim().toUpperCase();
   const label = { Q: 'Questionable', QUESTIONABLE: 'Questionable', D: 'Doubtful', DOUBTFUL: 'Doubtful' }[status];

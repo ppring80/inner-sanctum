@@ -707,6 +707,7 @@ exports.handler = async function (event) {
   );
   const startedGameExclusions = applyGameEligibility(positions, new Date(), evidenceUsage);
   const projectionOrderAudit = orderPositionsByDisplayedProjections(positions);
+  const editorialRanking = require("./_weekly-ranking-editorial").applyWeeklyEditorialRanking(positions, {season, week:targetWeek, seasonType, scoring, evidenceUsage});
   reconcileRankedRecommendations(positions, scoring);
   // Shared read-time context: one cached status change reaches every weekly
   // consumer, without rebuilding provider statistics or inventing workload.
@@ -813,6 +814,7 @@ exports.handler = async function (event) {
 
     metadata: {
       projections: projectionCoverage,
+      ...(editorialRanking ? { editorialRanking } : {}),
       roleIngestion:{available:roleHistory?.version===roleReader.VERSION,checkedAt:roleHistory?.checkedAt||null,events:roleStories.length,coverage:roleHistory?.collection?.coverage||'NOT_YET_OBSERVED',collection:roleHistory?.collection||null,dedicatedCollection:roleHistory?.dedicatedCollection?{...roleHistory.dedicatedCollection,progress:undefined}:null,unresolvedReports:roleHistory?.unresolved?.length||0},
       complete: successCount === POSITIONS.length,
       positionsRequested: POSITIONS,
@@ -853,7 +855,7 @@ exports.handler = async function (event) {
           "Outliers require an explicit injury, role, usage, matchup, or freshness explanation before approval."
       },
       note:
-        "Eligible players with valid sourced projections are ordered by displayed points; players without projections are separated after them in original SAGE order, flagged unprojected. When none have projections the original SAGE order is retained. Positions are not merged into one cross-position rank."
+        "Eligible players with valid sourced projections are ordered by displayed points; players without projections are separated after them in original SAGE order, flagged unprojected. When none have projections the original SAGE order is retained. Positions are not merged into one cross-position rank." + (editorialRanking ? " Week 15 QB editorial ordering is disclosed separately; provider points are unchanged." : "")
     }
   });
 };
