@@ -1721,6 +1721,7 @@ exports.handler =
 
       const scored =
         [];
+      const workloadByPlayer = new Map((snapshot.population || []).map(record => [String(record.playerID), record.workloadShadow]));
 
       const failures =
         [];
@@ -1734,9 +1735,8 @@ exports.handler =
           result.ok &&
           result.row
         ) {
-          scored.push(
-            result.row
-          );
+          const workloadShadow = workloadByPlayer.get(String(result.row.playerID));
+          scored.push(workloadShadow ? {...result.row, workloadShadow} : result.row);
         } else {
           failures.push({
             playerID:

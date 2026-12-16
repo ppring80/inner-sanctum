@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {validate}=require('../scripts/run-live-ranking-validation');
+const opts={season:2026,week:15,scoring:'half'};
+const source=()=>({season:'2026',targetWeek:15,scoring:'half',metadata:{complete:true,availability:{fresh:true},projections:{fresh:true}},positions:Object.fromEntries(['QB','RB','WR','TE','K','DEF'].map(pos=>[pos,[{name:pos+' starter',rank:1,eligibleForWeeklyRanking:true,projectionRankStatus:'projected',sageScore:75,projectedPoints:15,availabilityVerified:true}]]))});
+const s=source(),before=JSON.stringify(s);
+assert.equal(validate(s,opts).status,'PASS');
+assert.equal(JSON.stringify(s),before);
+s.positions.RB[0].availabilityVerified=false;
+assert.equal(validate(s,opts).status,'REVIEW_REQUIRED');
+assert(validate(s,opts).reports.find(p=>p.position==='RB').issues.some(i=>i.flags.includes('AVAILABILITY_REVIEW')));
+s.positions.RB[0].injuryStatus='OUT';
+assert.equal(validate(s,opts).status,'DATA_FAILURE');
+const stale=source();stale.metadata.projections.fresh=false;assert.equal(validate(stale,opts).status,'DATA_FAILURE');
+assert.throws(()=>validate(source(),{...opts,week:16}),/identity mismatch/);
+const missing=source();delete missing.positions.K[0].sageScore;assert.equal(validate(missing,opts).status,'REVIEW_REQUIRED');
+console.log('PASS: separate six-position audit, freshness, identity, actionable availability, review-only disagreement, immutable ranking response');
