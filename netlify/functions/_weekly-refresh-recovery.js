@@ -60,7 +60,7 @@ function completeCache(value, job, now = Date.now()) {
   }
   if (job.store === 'sage-role-events') {
     const age=now-Date.parse(value?.dedicatedCollection?.checkedAt);
-    return Boolean(value?.version===1&&String(value.season)===job.season&&Array.isArray(value.events)&&value.dedicatedCollection.indexesSucceeded>0&&Number.isFinite(age)&&age>=0&&age<6*60*60*1000);
+    return Boolean(value?.version===1&&String(value.season)===job.season&&Array.isArray(value.events)&&value.dedicatedCollection?.indexesSucceeded>0&&Number.isFinite(age)&&age>=0&&age<6*60*60*1000);
   }
   if (job.store === 'sage-newswire') {
     const age = value && now-Date.parse(value.updatedAt);
@@ -79,14 +79,34 @@ async function inspectJobs(getStore, season, week, now = Date.now()) {
   const schedule = await getStore({name:'weekly-sage-schedule'}).get(`week:${season}:${week}:reg`,{type:'json'});
   const matchingSchedule = schedule && String(schedule.season) === String(season) && Number(schedule.week ?? schedule.targetWeek) === week ? schedule : null;
   const checkpoint = criticalCheckpoint(matchingSchedule, now);
-  const rows = await Promise.all(jobsForWeek(season,week).map(async job => {
+  const jobs = jobsForWeek(season, week);
+  const rows = [];
+  // Every historical opportunity check reads the same season-wide document.
+  // Share this read only within one inspection. Keep each job's own retry state.
+  let opportunities;
+  const read = job => getStore({name:job.store}).get(cacheKey(job),{type:'json'});
+  function cachedJob(job) {
+    if (job.store === 'weekly-sage-schedule' && job.week === week) return schedule;
+    if (job.store === 'opportunity-intel') return opportunities ??= read(job);
+    return read(job);
+  }
+  async function inspect(job) {
+    try {
     const [cached,status] = await Promise.all([
-      getStore({name:job.store}).get(cacheKey(job),{type:'json'}),
+      cachedJob(job),
       state.get(stateKey(job),{type:'json'})
     ]);
     const policyJob = job.store === 'player-data' ? {...job,criticalCheckpoint:checkpoint,criticalDue:Boolean(checkpoint)} : job;
     return {...policyJob,ready:completeCache(cached,policyJob,now),status:job.store === 'weekly-sage-defense' && status ? {...status,retryPolicy:DEFENSE_POLICY,attemptLimit:defenseAttemptLimit(status)} : job.store === 'player-data' && status ? {...status,attemptLimit:dailyRuns(now)} : status};
-  }));
+    } catch (err) {
+      console.error('WEEKLY_INSPECTION_FAILED', job.store, job.week, err?.name);
+      // Unknown state must never authorize a provider call or bypass dependencies.
+      return {...job,ready:false,inspectionFailed:true,status:{error:'cache_read_failed',retryAfter:now+LEASE_MS}};
+    }
+  }
+  for (let i = 0; i < jobs.length; i += 6) {
+    rows.push(...await Promise.all(jobs.slice(i, i + 6).map(inspect)));
+  }
   const defense = rows.filter(row => row.store === 'weekly-sage-defense');
   const defenseReady = defense.every(row => row.ready);
   const defenseReadyAt = Math.max(0, ...defense.map(row => Date.parse(row.status?.finishedAt || '') || 0));
